@@ -19,6 +19,7 @@ class TimeTools {
         this.updateCurrentEpoch();
         this.setupNavigation();
         this.setupFullscreen();
+        this.handleDirectNavigation();
     }
 
     // Theme Toggle
@@ -980,42 +981,141 @@ class TimeTools {
     // Navigation
     setupNavigation() {
         const navLinks = document.querySelectorAll('.nav-link');
-        
-        navLinks.forEach(link => {
+        const heroLinks = document.querySelectorAll('.hero-section a[href^="#"]');
+        const allInternalLinks = [...navLinks, ...heroLinks];
+
+        allInternalLinks.forEach(link => {
             link.addEventListener('click', (e) => {
                 e.preventDefault();
                 const targetId = link.getAttribute('href').substring(1);
-                const targetSection = document.getElementById(targetId);
-                
-                if (targetSection) {
-                    targetSection.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                    });
-                }
+                this.navigateToSection(targetId);
             });
         });
 
         // Update active nav link on scroll
+        let scrollTimeout;
         window.addEventListener('scroll', () => {
-            const sections = document.querySelectorAll('.tool-section');
-            const scrollPos = window.scrollY + 100;
+            clearTimeout(scrollTimeout);
+            scrollTimeout = setTimeout(() => {
+                this.updateActiveNavLink();
+            }, 100);
+        });
 
-            sections.forEach(section => {
-                const sectionTop = section.offsetTop;
-                const sectionHeight = section.offsetHeight;
-                const sectionId = section.getAttribute('id');
+        // Handle browser back/forward buttons
+        window.addEventListener('hashchange', () => {
+            const hash = window.location.hash.substring(1);
+            if (hash) {
+                this.navigateToSection(hash, false);
+            }
+        });
+    }
 
-                if (scrollPos >= sectionTop && scrollPos < sectionTop + sectionHeight) {
-                    navLinks.forEach(link => {
-                        link.classList.remove('active');
-                        if (link.getAttribute('href') === `#${sectionId}`) {
-                            link.classList.add('active');
-                        }
-                    });
+    // Navigate to a specific section
+    navigateToSection(sectionId, updateHash = true) {
+        const targetSection = document.getElementById(sectionId);
+
+        if (targetSection) {
+            // Update URL hash
+            if (updateHash) {
+                history.pushState(null, null, `#${sectionId}`);
+            }
+
+            // Smooth scroll to section
+            targetSection.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start'
+            });
+
+            // Update active nav link immediately
+            setTimeout(() => {
+                this.updateActiveNavLink();
+            }, 100);
+
+            // Update page title
+            this.updatePageTitle(sectionId);
+        }
+    }
+
+    // Update active navigation link
+    updateActiveNavLink() {
+        const navLinks = document.querySelectorAll('.nav-link');
+        const sections = document.querySelectorAll('.tool-section');
+        const scrollPos = window.scrollY + 150;
+
+        let currentSection = null;
+
+        sections.forEach(section => {
+            const sectionTop = section.offsetTop;
+            const sectionHeight = section.offsetHeight;
+            const sectionId = section.getAttribute('id');
+
+            if (scrollPos >= sectionTop && scrollPos < sectionTop + sectionHeight) {
+                currentSection = sectionId;
+            }
+        });
+
+        if (currentSection) {
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                if (link.getAttribute('href') === `#${currentSection}`) {
+                    link.classList.add('active');
                 }
             });
-        });
+
+            // Update URL hash without scrolling
+            if (window.location.hash !== `#${currentSection}`) {
+                history.replaceState(null, null, `#${currentSection}`);
+            }
+        }
+    }
+
+    // Update page title based on section
+    updatePageTitle(sectionId) {
+        const titles = {
+            'pomodoro': 'Pomodoro Timer - TimeTools',
+            'countdown': 'Countdown Timer - TimeTools',
+            'timer': 'Online Timer - TimeTools',
+            'stopwatch': 'Stopwatch - TimeTools',
+            'epoch': 'Unix Epoch Converter - TimeTools',
+            'timezone': 'World Clock - TimeTools',
+            'holidays': 'Holiday Calendar - TimeTools'
+        };
+
+        if (titles[sectionId]) {
+            document.title = titles[sectionId];
+        }
+    }
+
+    // Handle direct navigation (landing on a specific tool)
+    handleDirectNavigation() {
+        // Check if there's a hash in the URL
+        const hash = window.location.hash.substring(1);
+
+        if (hash) {
+            // Small delay to ensure DOM is fully loaded
+            setTimeout(() => {
+                const targetSection = document.getElementById(hash);
+
+                if (targetSection) {
+                    // Scroll to the section without smooth animation on initial load
+                    targetSection.scrollIntoView({
+                        behavior: 'auto',
+                        block: 'start'
+                    });
+
+                    // Update active nav link
+                    this.updateActiveNavLink();
+
+                    // Update page title
+                    this.updatePageTitle(hash);
+
+                    console.log(`Direct navigation to: ${hash}`);
+                }
+            }, 100);
+        } else {
+            // No hash, set default title
+            document.title = 'Free Online Timer, Stopwatch & Pomodoro Timer - TimeTools 2025';
+        }
     }
 
     // Fullscreen Functionality
@@ -1101,15 +1201,9 @@ document.addEventListener('DOMContentLoaded', () => {
     new TimeTools();
 });
 
-// Add some additional CSS for active nav links
+// Add some additional CSS for timezone removal
 const style = document.createElement('style');
 style.textContent = `
-    .nav-link.active {
-        color: var(--accent-primary) !important;
-    }
-    .nav-link.active::after {
-        width: 100% !important;
-    }
     .remove-timezone {
         position: absolute;
         top: 0.5rem;
