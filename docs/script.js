@@ -9,6 +9,8 @@ class TimeTools {
 
     init() {
         this.setupThemeToggle();
+        this.setupPomodoro();
+        this.setupCountdown();
         this.setupTimer();
         this.setupStopwatch();
         this.setupEpochConverter();
@@ -17,6 +19,7 @@ class TimeTools {
         this.updateCurrentEpoch();
         this.setupNavigation();
         this.setupFullscreen();
+        this.handleDirectNavigation();
     }
 
     // Theme Toggle
@@ -43,6 +46,260 @@ class TimeTools {
             document.body.style.display = 'none';
             document.body.offsetHeight; // Trigger reflow
             document.body.style.display = '';
+        });
+    }
+
+    // Pomodoro Timer Functionality
+    setupPomodoro() {
+        const display = document.getElementById('pomodoroDisplay');
+        const status = document.getElementById('pomodoroStatus');
+        const sessionCount = document.getElementById('pomodoroSessionCount');
+        const type = document.getElementById('pomodoroType');
+        const startBtn = document.getElementById('startPomodoro');
+        const pauseBtn = document.getElementById('pausePomodoro');
+        const resetBtn = document.getElementById('resetPomodoro');
+        const skipBtn = document.getElementById('skipPomodoro');
+
+        const workDurationInput = document.getElementById('pomodoroWorkDuration');
+        const shortBreakInput = document.getElementById('pomodoroShortBreak');
+        const longBreakInput = document.getElementById('pomodoroLongBreak');
+        const sessionsBeforeLongBreakInput = document.getElementById('pomodoroSessionsBeforeLongBreak');
+        const autoStartInput = document.getElementById('pomodoroAutoStart');
+
+        let interval = null;
+        let timeLeft = 25 * 60; // seconds
+        let isRunning = false;
+        let currentSession = 1;
+        let isWorkSession = true;
+        let totalSessions = 4;
+
+        const updateDisplay = () => {
+            const minutes = Math.floor(timeLeft / 60);
+            const seconds = timeLeft % 60;
+            display.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        };
+
+        const updateStatus = () => {
+            if (isWorkSession) {
+                status.textContent = 'Work Session - Focus!';
+                type.textContent = 'Work';
+                type.style.background = 'var(--accent-primary)';
+            } else {
+                const isLongBreak = currentSession % parseInt(sessionsBeforeLongBreakInput.value) === 0;
+                status.textContent = isLongBreak ? 'Long Break - Relax!' : 'Short Break - Rest!';
+                type.textContent = isLongBreak ? 'Long Break' : 'Short Break';
+                type.style.background = 'var(--accent-success)';
+            }
+            sessionCount.textContent = `${currentSession} / ${sessionsBeforeLongBreakInput.value}`;
+        };
+
+        const start = () => {
+            isRunning = true;
+            startBtn.disabled = true;
+            pauseBtn.disabled = false;
+            skipBtn.disabled = false;
+
+            interval = setInterval(() => {
+                timeLeft--;
+                updateDisplay();
+
+                if (timeLeft <= 0) {
+                    this.playNotificationSound();
+                    clearInterval(interval);
+
+                    if (isWorkSession) {
+                        alert('Work session complete! Time for a break.');
+                        currentSession++;
+                        isWorkSession = false;
+                        const isLongBreak = (currentSession - 1) % parseInt(sessionsBeforeLongBreakInput.value) === 0;
+                        timeLeft = (isLongBreak ? parseInt(longBreakInput.value) : parseInt(shortBreakInput.value)) * 60;
+                    } else {
+                        alert('Break complete! Ready for the next work session?');
+                        isWorkSession = true;
+                        timeLeft = parseInt(workDurationInput.value) * 60;
+                    }
+
+                    updateStatus();
+                    updateDisplay();
+                    isRunning = false;
+                    startBtn.disabled = false;
+                    pauseBtn.disabled = true;
+
+                    if (autoStartInput.checked) {
+                        start();
+                    }
+                }
+            }, 1000);
+        };
+
+        const pause = () => {
+            isRunning = false;
+            clearInterval(interval);
+            startBtn.disabled = false;
+            pauseBtn.disabled = true;
+        };
+
+        const reset = () => {
+            pause();
+            currentSession = 1;
+            isWorkSession = true;
+            timeLeft = parseInt(workDurationInput.value) * 60;
+            skipBtn.disabled = true;
+            updateStatus();
+            updateDisplay();
+        };
+
+        const skip = () => {
+            pause();
+            if (isWorkSession) {
+                currentSession++;
+                isWorkSession = false;
+                const isLongBreak = (currentSession - 1) % parseInt(sessionsBeforeLongBreakInput.value) === 0;
+                timeLeft = (isLongBreak ? parseInt(longBreakInput.value) : parseInt(shortBreakInput.value)) * 60;
+            } else {
+                isWorkSession = true;
+                timeLeft = parseInt(workDurationInput.value) * 60;
+            }
+            updateStatus();
+            updateDisplay();
+        };
+
+        startBtn.addEventListener('click', start);
+        pauseBtn.addEventListener('click', pause);
+        resetBtn.addEventListener('click', reset);
+        skipBtn.addEventListener('click', skip);
+
+        // Update timer when settings change
+        [workDurationInput, shortBreakInput, longBreakInput].forEach(input => {
+            input.addEventListener('change', () => {
+                if (!isRunning) {
+                    timeLeft = parseInt(workDurationInput.value) * 60;
+                    updateDisplay();
+                }
+            });
+        });
+
+        updateStatus();
+        updateDisplay();
+        pauseBtn.disabled = true;
+        skipBtn.disabled = true;
+    }
+
+    // Countdown Timer Functionality
+    setupCountdown() {
+        const daysEl = document.getElementById('countdownDays');
+        const hoursEl = document.getElementById('countdownHours');
+        const minutesEl = document.getElementById('countdownMinutes');
+        const secondsEl = document.getElementById('countdownSeconds');
+        const eventNameInput = document.getElementById('countdownEventName');
+        const dateInput = document.getElementById('countdownDate');
+        const startBtn = document.getElementById('startCountdown');
+        const resetBtn = document.getElementById('resetCountdown');
+        const presetBtns = document.querySelectorAll('.preset-countdown-btn');
+
+        let interval = null;
+        let targetDate = null;
+
+        const updateDisplay = () => {
+            if (!targetDate) return;
+
+            const now = new Date().getTime();
+            const distance = targetDate - now;
+
+            if (distance < 0) {
+                clearInterval(interval);
+                daysEl.textContent = '0';
+                hoursEl.textContent = '00';
+                minutesEl.textContent = '00';
+                secondsEl.textContent = '00';
+                alert(`${eventNameInput.value || 'Event'} has arrived!`);
+                return;
+            }
+
+            const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+            const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+            const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+
+            daysEl.textContent = days.toString();
+            hoursEl.textContent = hours.toString().padStart(2, '0');
+            minutesEl.textContent = minutes.toString().padStart(2, '0');
+            secondsEl.textContent = seconds.toString().padStart(2, '0');
+        };
+
+        const start = () => {
+            const dateValue = dateInput.value;
+            if (!dateValue) {
+                alert('Please select a date and time for your countdown!');
+                return;
+            }
+
+            targetDate = new Date(dateValue).getTime();
+
+            if (interval) clearInterval(interval);
+            updateDisplay();
+            interval = setInterval(updateDisplay, 1000);
+
+            startBtn.textContent = 'Update Countdown';
+        };
+
+        const reset = () => {
+            if (interval) clearInterval(interval);
+            targetDate = null;
+            daysEl.textContent = '0';
+            hoursEl.textContent = '00';
+            minutesEl.textContent = '00';
+            secondsEl.textContent = '00';
+            eventNameInput.value = '';
+            dateInput.value = '';
+            startBtn.textContent = 'Start Countdown';
+        };
+
+        const setPreset = (preset) => {
+            const now = new Date();
+            const year = now.getFullYear();
+            let presetDate;
+
+            switch(preset) {
+                case 'newyear':
+                    presetDate = new Date(`${year + 1}-01-01T00:00:00`);
+                    eventNameInput.value = `New Year ${year + 1}`;
+                    break;
+                case 'christmas':
+                    presetDate = new Date(`${year}-12-25T00:00:00`);
+                    if (presetDate < now) {
+                        presetDate = new Date(`${year + 1}-12-25T00:00:00`);
+                    }
+                    eventNameInput.value = 'Christmas';
+                    break;
+                case 'halloween':
+                    presetDate = new Date(`${year}-10-31T00:00:00`);
+                    if (presetDate < now) {
+                        presetDate = new Date(`${year + 1}-10-31T00:00:00`);
+                    }
+                    eventNameInput.value = 'Halloween';
+                    break;
+                case 'valentines':
+                    presetDate = new Date(`${year}-02-14T00:00:00`);
+                    if (presetDate < now) {
+                        presetDate = new Date(`${year + 1}-02-14T00:00:00`);
+                    }
+                    eventNameInput.value = "Valentine's Day";
+                    break;
+            }
+
+            // Format date for datetime-local input
+            const localDate = new Date(presetDate.getTime() - presetDate.getTimezoneOffset() * 60000);
+            dateInput.value = localDate.toISOString().slice(0, 16);
+        };
+
+        startBtn.addEventListener('click', start);
+        resetBtn.addEventListener('click', reset);
+
+        presetBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                setPreset(btn.dataset.preset);
+            });
         });
     }
 
@@ -724,42 +981,141 @@ class TimeTools {
     // Navigation
     setupNavigation() {
         const navLinks = document.querySelectorAll('.nav-link');
-        
-        navLinks.forEach(link => {
+        const heroLinks = document.querySelectorAll('.hero-section a[href^="#"]');
+        const allInternalLinks = [...navLinks, ...heroLinks];
+
+        allInternalLinks.forEach(link => {
             link.addEventListener('click', (e) => {
                 e.preventDefault();
                 const targetId = link.getAttribute('href').substring(1);
-                const targetSection = document.getElementById(targetId);
-                
-                if (targetSection) {
-                    targetSection.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                    });
-                }
+                this.navigateToSection(targetId);
             });
         });
 
         // Update active nav link on scroll
+        let scrollTimeout;
         window.addEventListener('scroll', () => {
-            const sections = document.querySelectorAll('.tool-section');
-            const scrollPos = window.scrollY + 100;
+            clearTimeout(scrollTimeout);
+            scrollTimeout = setTimeout(() => {
+                this.updateActiveNavLink();
+            }, 100);
+        });
 
-            sections.forEach(section => {
-                const sectionTop = section.offsetTop;
-                const sectionHeight = section.offsetHeight;
-                const sectionId = section.getAttribute('id');
+        // Handle browser back/forward buttons
+        window.addEventListener('hashchange', () => {
+            const hash = window.location.hash.substring(1);
+            if (hash) {
+                this.navigateToSection(hash, false);
+            }
+        });
+    }
 
-                if (scrollPos >= sectionTop && scrollPos < sectionTop + sectionHeight) {
-                    navLinks.forEach(link => {
-                        link.classList.remove('active');
-                        if (link.getAttribute('href') === `#${sectionId}`) {
-                            link.classList.add('active');
-                        }
-                    });
+    // Navigate to a specific section
+    navigateToSection(sectionId, updateHash = true) {
+        const targetSection = document.getElementById(sectionId);
+
+        if (targetSection) {
+            // Update URL hash
+            if (updateHash) {
+                history.pushState(null, null, `#${sectionId}`);
+            }
+
+            // Smooth scroll to section
+            targetSection.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start'
+            });
+
+            // Update active nav link immediately
+            setTimeout(() => {
+                this.updateActiveNavLink();
+            }, 100);
+
+            // Update page title
+            this.updatePageTitle(sectionId);
+        }
+    }
+
+    // Update active navigation link
+    updateActiveNavLink() {
+        const navLinks = document.querySelectorAll('.nav-link');
+        const sections = document.querySelectorAll('.tool-section');
+        const scrollPos = window.scrollY + 150;
+
+        let currentSection = null;
+
+        sections.forEach(section => {
+            const sectionTop = section.offsetTop;
+            const sectionHeight = section.offsetHeight;
+            const sectionId = section.getAttribute('id');
+
+            if (scrollPos >= sectionTop && scrollPos < sectionTop + sectionHeight) {
+                currentSection = sectionId;
+            }
+        });
+
+        if (currentSection) {
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                if (link.getAttribute('href') === `#${currentSection}`) {
+                    link.classList.add('active');
                 }
             });
-        });
+
+            // Update URL hash without scrolling
+            if (window.location.hash !== `#${currentSection}`) {
+                history.replaceState(null, null, `#${currentSection}`);
+            }
+        }
+    }
+
+    // Update page title based on section
+    updatePageTitle(sectionId) {
+        const titles = {
+            'pomodoro': 'Pomodoro Timer - TimeTools',
+            'countdown': 'Countdown Timer - TimeTools',
+            'timer': 'Online Timer - TimeTools',
+            'stopwatch': 'Stopwatch - TimeTools',
+            'epoch': 'Unix Epoch Converter - TimeTools',
+            'timezone': 'World Clock - TimeTools',
+            'holidays': 'Holiday Calendar - TimeTools'
+        };
+
+        if (titles[sectionId]) {
+            document.title = titles[sectionId];
+        }
+    }
+
+    // Handle direct navigation (landing on a specific tool)
+    handleDirectNavigation() {
+        // Check if there's a hash in the URL
+        const hash = window.location.hash.substring(1);
+
+        if (hash) {
+            // Small delay to ensure DOM is fully loaded
+            setTimeout(() => {
+                const targetSection = document.getElementById(hash);
+
+                if (targetSection) {
+                    // Scroll to the section without smooth animation on initial load
+                    targetSection.scrollIntoView({
+                        behavior: 'auto',
+                        block: 'start'
+                    });
+
+                    // Update active nav link
+                    this.updateActiveNavLink();
+
+                    // Update page title
+                    this.updatePageTitle(hash);
+
+                    console.log(`Direct navigation to: ${hash}`);
+                }
+            }, 100);
+        } else {
+            // No hash, set default title
+            document.title = 'Free Online Timer, Stopwatch & Pomodoro Timer - TimeTools 2025';
+        }
     }
 
     // Fullscreen Functionality
@@ -845,15 +1201,9 @@ document.addEventListener('DOMContentLoaded', () => {
     new TimeTools();
 });
 
-// Add some additional CSS for active nav links
+// Add some additional CSS for timezone removal
 const style = document.createElement('style');
 style.textContent = `
-    .nav-link.active {
-        color: var(--accent-primary) !important;
-    }
-    .nav-link.active::after {
-        width: 100% !important;
-    }
     .remove-timezone {
         position: absolute;
         top: 0.5rem;
